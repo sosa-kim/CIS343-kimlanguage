@@ -1,0 +1,12 @@
+// Testing all basic tokens
+( ) { } , . - + ; / *
+
+! != = == > >= < <=
+
+var fun class if else for while print return super this true false nil and or
+
+some_variable
+
+123 45.67
+
+"kim language"

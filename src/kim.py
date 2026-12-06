@@ -1,4 +1,5 @@
 import sys
+from .scanner import Scanner
 
 
 def run_file(path: str) -> None:
@@ -26,8 +27,11 @@ def run_prompt() -> None:
 
 
 def run(source: str) -> None:
-    print(source)
-    print("Scanner Not Implemented")
+    scanner = Scanner(source)
+    tokens = scanner.scan_tokens()
+
+    for token in tokens:
+        print(token)
 
 
 def main() -> None:
