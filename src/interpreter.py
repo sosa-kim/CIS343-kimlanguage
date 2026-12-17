@@ -1,5 +1,5 @@
 import sys
-from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign, IfStmt, WhileStmt, Logical
+from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign, IfStmt, WhileStmt, Logical, FunctionStmt, ReturnStmt, Call
 from .tokens import TokenType
 from .environment import Environment
 from .errors import RuntimeError
@@ -15,6 +15,10 @@ class Interpreter:
         for stmt in statements:
             try:
                 self.execute(stmt)
+            except ReturnSignal:
+                print("Can't return from top-level code.", file=sys.stderr)
+                self.had_runtime_error = True
+                break
             except RuntimeError as e:
                 self.runtime_error(e)
                 break
@@ -46,6 +50,15 @@ class Interpreter:
             while self.is_truthy(self.evaluate(stmt.condition)):
                 self.execute(stmt.body)
             return
+        if isinstance(stmt, FunctionStmt):
+            func = KimFunction(stmt, self.environment)
+            self.environment.define(stmt.name.lexeme, func)
+            return
+        if isinstance(stmt, ReturnStmt):
+            value = None
+            if stmt.value is not None:
+                value = self.evaluate(stmt.value)
+            raise ReturnSignal(value)
 
     def execute_block(self, statements, environment):
         previous = self.environment
@@ -115,6 +128,11 @@ class Interpreter:
                 return self.is_equal(left, right)
             if op == TokenType.BANG_EQUAL:
                 return not self.is_equal(left, right)
+            if op == TokenType.PERCENT:
+                self.check_number_operands(expr.operator, left, right)
+                if right == 0:
+                    raise RuntimeError(expr.operator, "Division by zero.")
+                return left % right
         if isinstance(expr, Variable):
             try:
                 return self.environment.get(expr.name)
@@ -127,6 +145,15 @@ class Interpreter:
             except RuntimeError as e:
                 raise RuntimeError(expr.name, str(e))
             return value
+        if isinstance(expr, Call):
+            callee = self.evaluate(expr.callee)
+            args = [self.evaluate(a) for a in expr.arguments]
+            if not isinstance(callee, KimFunction):
+                raise RuntimeError(expr.paren, "Can only call functions.")
+            if len(args) != callee.arity():
+                raise RuntimeError(expr.paren,
+                                   f"Expected {callee.arity()} arguments but got {len(args)}.")
+            return callee.call(self, args)
 
     def is_truthy(self, value):
         if value is None: return False
@@ -158,3 +185,28 @@ class Interpreter:
     def runtime_error(self, error):
         print(f"{error}\n[line {error.token.line}]", file=sys.stderr)
         self.had_runtime_error = True
+
+class ReturnSignal(Exception):
+    def __init__(self, value):
+        self.value = value
+
+class KimFunction:
+    def __init__(self, declaration, closure):
+        self.declaration = declaration
+        self.closure = closure
+
+    def arity(self):
+        return len(self.declaration.params)
+
+    def call(self, interpreter, arguments):
+        environment = Environment(self.closure)
+        for param, arg in zip(self.declaration.params, arguments):
+            environment.define(param.lexeme, arg)
+        try:
+            interpreter.execute_block(self.declaration.body, environment)
+        except ReturnSignal as r:
+            return r.value
+        return None
+
+    def __str__(self):
+        return f"<fn {self.declaration.name.lexeme}>"

@@ -49,6 +49,7 @@ class Scanner:
         elif c == "+": self.add_token(TokenType.PLUS)
         elif c == ";": self.add_token(TokenType.SEMICOLON)
         elif c == "*": self.add_token(TokenType.STAR)
+        elif c == "%": self.add_token(TokenType.PERCENT)
 
         elif c == "!":
             self.add_token(TokenType.BANG_EQUAL if self.match("=") else TokenType.BANG)

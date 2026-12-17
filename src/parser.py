@@ -1,5 +1,5 @@
 from .tokens import TokenType
-from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign, IfStmt, WhileStmt, Logical
+from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign, IfStmt, WhileStmt, Logical, FunctionStmt, ReturnStmt, Call
 from .errors import ParseError, report
 
 class Parser:
@@ -18,6 +18,8 @@ class Parser:
 
     def declaration(self):
         try:
+            if self.match(TokenType.FUN):
+                return self.function("function")
             if self.match(TokenType.VAR):
                 return self.var_declaration()
             return self.statement()
@@ -44,7 +46,17 @@ class Parser:
             return self.print_statement()
         if self.match(TokenType.LEFT_BRACE):
             return Block(self.block())
+        if self.match(TokenType.RETURN):
+            return self.return_statement()
         return self.expression_statement()
+
+    def return_statement(self):
+        keyword = self.previous()
+        value = None
+        if not self.check(TokenType.SEMICOLON):
+            value = self.expression()
+        self.consume(TokenType.SEMICOLON, "Expect ';' after return value.")
+        return ReturnStmt(keyword, value)
 
     def for_statement(self):
         self.consume(TokenType.LEFT_PAREN, "Expect '(' after 'for'.")
@@ -168,7 +180,7 @@ class Parser:
 
     def factor(self):
         expr = self.unary()
-        while self.match(TokenType.SLASH, TokenType.STAR):
+        while self.match(TokenType.SLASH, TokenType.STAR, TokenType.PERCENT):
             operator = self.previous()
             right = self.unary()
             expr = Binary(expr, operator, right)
@@ -179,7 +191,28 @@ class Parser:
             operator = self.previous()
             right = self.unary()
             return Unary(operator, right)
-        return self.primary()
+        return self.call()
+
+    def call(self):
+        expr = self.primary()
+        while True:
+            if self.match(TokenType.LEFT_PAREN):
+                expr = self.finish_call(expr)
+            else:
+                break
+        return expr
+
+    def finish_call(self, callee):
+        arguments = []
+        if not self.check(TokenType.RIGHT_PAREN):
+            while True:
+                if len(arguments) >= 255:
+                    report(self.peek().line, "", "Can't have more than 255 arguments.")
+                arguments.append(self.expression())
+                if not self.match(TokenType.COMMA):
+                    break
+        paren = self.consume(TokenType.RIGHT_PAREN, "Expect ')' after arguments.")
+        return Call(callee, paren, arguments)
 
     def primary(self):
         if self.match(TokenType.FALSE):
@@ -247,3 +280,19 @@ class Parser:
         where = " at end" if token.type == TokenType.EOF else f" at '{token.lexeme}'"
         report(token.line, where, message)
         return ParseError(message)
+
+    def function(self, kind):
+        name = self.consume(TokenType.IDENTIFIER, f"Expect {kind} name.")
+        self.consume(TokenType.LEFT_PAREN, f"Expect '(' after {kind} name.")
+        params = []
+        if not self.check(TokenType.RIGHT_PAREN):
+            while True:
+                if len(params) >= 255:
+                    report(self.peek().line, "", "Can't have more than 255 parameters.")
+                params.append(self.consume(TokenType.IDENTIFIER, "Expect parameter name."))
+                if not self.match(TokenType.COMMA):
+                    break
+        self.consume(TokenType.RIGHT_PAREN, "Expect ')' after parameters.")
+        self.consume(TokenType.LEFT_BRACE, f"Expect '{{' before {kind} body.")
+        body = self.block()
+        return FunctionStmt(name, params, body)
