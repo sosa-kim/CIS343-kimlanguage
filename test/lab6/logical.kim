@@ -1,0 +1,4 @@
+print true and false;
+print true or false;
+print false or (1 == 1);
+print 1 == 1 and 2 == 2;

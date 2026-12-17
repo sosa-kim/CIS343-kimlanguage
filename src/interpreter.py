@@ -1,5 +1,5 @@
 import sys
-from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign
+from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign, IfStmt, WhileStmt, Logical
 from .tokens import TokenType
 from .environment import Environment
 from .errors import RuntimeError
@@ -17,6 +17,7 @@ class Interpreter:
                 self.execute(stmt)
             except RuntimeError as e:
                 self.runtime_error(e)
+                break
 
     def execute(self, stmt):
         if isinstance(stmt, ExpressionStmt):
@@ -34,6 +35,16 @@ class Interpreter:
             return
         if isinstance(stmt, Block):
             self.execute_block(stmt.statements, Environment(self.environment))
+            return
+        if isinstance(stmt, IfStmt):
+            if self.is_truthy(self.evaluate(stmt.condition)):
+                self.execute(stmt.then_branch)
+            elif stmt.else_branch is not None:
+                self.execute(stmt.else_branch)
+            return
+        if isinstance(stmt, WhileStmt):
+            while self.is_truthy(self.evaluate(stmt.condition)):
+                self.execute(stmt.body)
             return
 
     def execute_block(self, statements, environment):
@@ -58,6 +69,15 @@ class Interpreter:
             if op == TokenType.MINUS:
                 self.check_number_operand(expr.operator, right)
                 return -right
+        if isinstance(expr, Logical):
+            left = self.evaluate(expr.left)
+            if expr.operator.type == TokenType.OR:
+                if self.is_truthy(left):
+                    return left
+            else:
+                if not self.is_truthy(left):
+                    return left
+            return self.evaluate(expr.right)
         if isinstance(expr, Binary):
             left = self.evaluate(expr.left)
             right = self.evaluate(expr.right)
