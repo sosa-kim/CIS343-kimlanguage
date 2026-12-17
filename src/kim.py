@@ -1,9 +1,8 @@
 import sys
 from .scanner import Scanner
 from .parser import Parser
-from .ast_printer import AstPrinter
+from .interpreter import Interpreter
 from .errors import had_error
-from .tokens import TokenType
 
 
 def run_file(path: str) -> None:
@@ -38,18 +37,13 @@ def run(source: str) -> None:
         return
 
     parser = Parser(tokens)
-    expression = parser.parse()
+    statements = parser.parse()
 
-    if had_error() or expression is None:
+    if had_error():
         return
 
-    if parser.peek().type != TokenType.EOF:
-        from .errors import report
-        report(parser.peek().line, f" at '{parser.peek().lexeme}'", "Unexpected trailing token.")
-        return
-
-    printer = AstPrinter()
-    print(printer.print(expression))
+    interpreter = Interpreter()
+    interpreter.interpret(statements)
 
 def main() -> None:
     args = sys.argv[1:]

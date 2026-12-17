@@ -20,3 +20,15 @@ class Binary(Expr):
 class Grouping(Expr):
     def __init__(self, expression):
         self.expression = expression
+
+class Stmt:
+    """Base class for all statement nodes."""
+    pass
+
+class ExpressionStmt(Stmt):
+    def __init__(self, expression):
+        self.expression = expression
+
+class PrintStmt(Stmt):
+    def __init__(self, expression):
+        self.expression = expression

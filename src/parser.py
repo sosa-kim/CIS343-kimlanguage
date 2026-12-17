@@ -1,5 +1,5 @@
 from .tokens import Token, TokenType
-from .ast_nodes import Literal, Unary, Binary, Grouping
+from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt
 from .errors import ParseError, report
 
 class Parser:
@@ -8,10 +8,29 @@ class Parser:
         self.current = 0
 
     def parse(self):
-        try:
-            return self.expression()
-        except ParseError:
-            return None
+        statements = []
+        while not self.is_at_end():
+            try:
+                statements.append(self.statement())
+            except ParseError:
+                self.synchronize()
+        return statements
+
+    def statement(self):
+        if self.match(TokenType.PRINT):
+            return self.print_statement()
+        return self.expression_statement()
+
+    def print_statement(self):
+        keyword = self.previous()
+        value = self.expression()
+        self.consume(TokenType.SEMICOLON, "Expect ';' after value.")
+        return PrintStmt(value)
+
+    def expression_statement(self):
+        expr = self.expression()
+        self.consume(TokenType.SEMICOLON, "Expect ';' after expression.")
+        return ExpressionStmt(expr)
 
     def expression(self):
         return self.equality()
@@ -72,6 +91,19 @@ class Parser:
             return Grouping(expr)
 
         raise self.error(self.peek(), "Expect expression.")
+
+    def synchronize(self):
+        self.advance()
+        while not self.is_at_end():
+            if self.previous().type == TokenType.SEMICOLON:
+                return
+            if self.peek().type in (
+                    TokenType.CLASS, TokenType.FUN, TokenType.VAR,
+                    TokenType.FOR, TokenType.IF, TokenType.WHILE,
+                    TokenType.PRINT, TokenType.RETURN
+            ):
+                return
+            self.advance()
 
     def match(self, *types):
         for ttype in types:
