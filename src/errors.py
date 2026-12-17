@@ -12,3 +12,8 @@ def report(line: int, where: str, message: str) -> None:
 
 def had_error() -> bool:
     return _had_error
+
+class RuntimeError(Exception):
+    def __init__(self, token, message):
+        self.token = token
+        super().__init__(message)

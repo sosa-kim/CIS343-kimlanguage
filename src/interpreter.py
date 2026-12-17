@@ -1,14 +1,13 @@
 import sys
-from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt
+from .ast_nodes import Literal, Unary, Binary, Grouping, ExpressionStmt, PrintStmt, VarStmt, Block, Variable, Assign
 from .tokens import TokenType
+from .environment import Environment
+from .errors import RuntimeError
 
-class RuntimeError(Exception):
-    def __init__(self, token, message):
-        self.token = token
-        super().__init__(message)
 
 class Interpreter:
     def __init__(self):
+        self.environment = Environment()
         self.had_runtime_error = False
 
     def interpret(self, statements):
@@ -27,6 +26,24 @@ class Interpreter:
             value = self.evaluate(stmt.expression)
             print(self.stringify(value))
             return
+        if isinstance(stmt, VarStmt):
+            value = None
+            if stmt.initializer is not None:
+                value = self.evaluate(stmt.initializer)
+            self.environment.define(stmt.name.lexeme, value)
+            return
+        if isinstance(stmt, Block):
+            self.execute_block(stmt.statements, Environment(self.environment))
+            return
+
+    def execute_block(self, statements, environment):
+        previous = self.environment
+        try:
+            self.environment = environment
+            for stmt in statements:
+                self.execute(stmt)
+        finally:
+            self.environment = previous
 
     def evaluate(self, expr):
         if isinstance(expr, Literal):
@@ -78,6 +95,18 @@ class Interpreter:
                 return self.is_equal(left, right)
             if op == TokenType.BANG_EQUAL:
                 return not self.is_equal(left, right)
+        if isinstance(expr, Variable):
+            try:
+                return self.environment.get(expr.name)
+            except RuntimeError as e:
+                raise RuntimeError(expr.name, str(e))
+        if isinstance(expr, Assign):
+            value = self.evaluate(expr.value)
+            try:
+                self.environment.assign(expr.name, value)
+            except RuntimeError as e:
+                raise RuntimeError(expr.name, str(e))
+            return value
 
     def is_truthy(self, value):
         if value is None: return False
